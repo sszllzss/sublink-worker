@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { AggregatorService } from '../src/services/aggregatorService.js';
+import { AggregatorScheduler } from '../src/services/aggregatorScheduler.js';
 import { MemoryKVAdapter } from '../src/adapters/kv/memoryKv.js';
 import { InvalidPayloadError } from '../src/services/errors.js';
 
@@ -431,6 +432,83 @@ describe('AggregatorService direct node groups', () => {
 
         const listed = await service.list('user-1');
         expect(listed[0].airportRefreshResults).toEqual(refreshed.airportRefreshResults);
+    });
+
+    it('keeps the previous cached proxies when a manual refresh fails', async () => {
+        const service = new AggregatorService(new MemoryKVAdapter());
+        service._fetchSourceWithMeta = async () => ({
+            proxies: [{ type: 'trojan', tag: 'Old Node', server: 'old.example.com', server_port: 443, password: 'pass' }],
+            profileName: undefined
+        });
+
+        const agg = await service.create('user-1', {
+            name: 'manual refresh fallback',
+            airportSources: [
+                { url: 'https://example.com/sub', prefix: 'Airport' }
+            ]
+        });
+
+        const firstRefresh = await service.refresh(agg.id);
+        expect(firstRefresh.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+        const previousLastRefresh = firstRefresh.lastRefresh;
+
+        service._fetchSourceWithMeta = async () => {
+            throw new Error('network unavailable');
+        };
+
+        const failedRefresh = await service.refresh(agg.id);
+
+        expect(failedRefresh.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+        expect(failedRefresh.lastRefresh).toBe(previousLastRefresh);
+        expect(failedRefresh.airportRefreshResults).toEqual([
+            expect.objectContaining({
+                status: 'error',
+                error: 'network unavailable'
+            })
+        ]);
+
+        const stored = await service.get(agg.id);
+        expect(stored.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+    });
+
+    it('keeps the previous cached proxies when a scheduled refresh fails', async () => {
+        const kv = new MemoryKVAdapter();
+        const service = new AggregatorService(kv);
+        service._fetchSourceWithMeta = async () => ({
+            proxies: [{ type: 'trojan', tag: 'Scheduled Node', server: 'scheduled.example.com', server_port: 443, password: 'pass' }],
+            profileName: undefined
+        });
+
+        const agg = await service.create('user-1', {
+            name: 'scheduled refresh fallback',
+            airportSources: [
+                { url: 'https://example.com/scheduled', prefix: 'Airport' }
+            ]
+        });
+        await service.refresh(agg.id);
+
+        const storedRaw = await kv.get(`agg:${agg.id}`);
+        await kv.put(`agg:${agg.id}`, JSON.stringify({
+            ...JSON.parse(storedRaw),
+            lastRefresh: 0
+        }));
+
+        const scheduler = new AggregatorScheduler(kv, { info: () => {}, error: () => {} });
+        scheduler.aggService._fetchSourceWithMeta = async () => {
+            throw new Error('scheduled network unavailable');
+        };
+
+        await scheduler.tick();
+
+        const stored = await service.get(agg.id);
+        expect(stored.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Scheduled Node']);
+        expect(stored.lastRefresh).toBe(0);
+        expect(stored.airportRefreshResults).toEqual([
+            expect.objectContaining({
+                status: 'error',
+                error: 'scheduled network unavailable'
+            })
+        ]);
     });
 
     it('parses clash yaml airport subscriptions even when yaml contains http urls', async () => {

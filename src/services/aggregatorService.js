@@ -154,6 +154,7 @@ export class AggregatorService {
     _attachSourceMeta(proxies, meta) {
         return (Array.isArray(proxies) ? proxies : []).map(proxy => ({
             ...proxy,
+            _aggregatorSourceKey: meta?.sourceKey,
             _aggregatorSourceGroupName: meta?.groupName,
             _aggregatorSourceType: meta?.sourceType,
             _aggregatorSourceName: meta?.sourceName,
@@ -204,6 +205,18 @@ export class AggregatorService {
             error: extras?.error || '',
             refreshedAt: Number(extras?.refreshedAt) || Date.now()
         };
+    }
+
+    _getSourceKey(kind, index) {
+        return `${kind}:${index}`;
+    }
+
+    _getCachedProxiesForSource(cachedProxies, sourceKey, legacyMatcher) {
+        const proxies = Array.isArray(cachedProxies) ? cachedProxies : [];
+        const keyed = proxies.filter(proxy => proxy?._aggregatorSourceKey === sourceKey);
+        if (keyed.length > 0) return keyed;
+        if (typeof legacyMatcher !== 'function') return [];
+        return proxies.filter(legacyMatcher);
     }
 
     _validateUniqueGroupFields({ directNodeGroups = [], airportSources = [], preferredIpGroups = [] }) {
@@ -390,18 +403,24 @@ export class AggregatorService {
         const agg = await this.get(id);
         if (!agg) throw new Error('Not found');
 
+        const previousCachedProxies = Array.isArray(agg.cachedProxies) ? agg.cachedProxies : [];
         const allProxies = [];
         const airportRefreshResults = [];
+        let hasRefreshFailure = false;
+        let hasRefreshSuccess = false;
 
         const directGroups = this._normalizeDirectNodeGroups(agg);
         for (const [index, group] of directGroups.entries()) {
             if (!group.content?.trim()) continue;
+            const sourceKey = this._getSourceKey('direct', index);
+            const prefix = group.prefix?.trim();
+            const sourceName = this._getSourceDisplayName('direct', group, index);
             try {
                 const proxies = await this._parseDirectNodes(group.content, userAgent);
+                hasRefreshSuccess = true;
                 const sourceGroupName = this._getSourceGroupName('direct', group, index);
-                const prefix = group.prefix?.trim();
-                const sourceName = this._getSourceDisplayName('direct', group, index);
                 const attached = this._attachSourceMeta(proxies, {
+                    sourceKey,
                     groupName: sourceGroupName,
                     sourceType: 'direct',
                     sourceName,
@@ -411,15 +430,25 @@ export class AggregatorService {
                     allProxies.push(prefix ? { ...p, tag: `${prefix} ${p.tag}` } : p);
                 }
             } catch (e) {
+                hasRefreshFailure = true;
+                allProxies.push(...this._getCachedProxiesForSource(
+                    previousCachedProxies,
+                    sourceKey,
+                    proxy => proxy?._aggregatorSourceType === 'direct'
+                        && proxy?._aggregatorSourceName === sourceName
+                        && (proxy?._aggregatorSourcePrefix || '') === (prefix || '')
+                ));
                 console.error(`[AggregatorService] Failed to parse direct node group ${group.name || group.prefix || 'unnamed'}:`, e.message);
             }
         }
 
         for (const [index, source] of (agg.airportSources || []).entries()) {
             if (!source.url?.trim()) continue;
+            const sourceKey = this._getSourceKey('airport', index);
             try {
                 const sourceUserAgent = this._getAirportUserAgent(source.userAgent, userAgent);
                 const fetched = await this._fetchSourceWithMeta(source.url.trim(), sourceUserAgent);
+                hasRefreshSuccess = true;
                 const runtimeSource = fetched?.profileName ? { ...source, profileName: fetched.profileName } : source;
                 const proxies = fetched?.proxies || [];
                 const sourceGroupName = this._getSourceGroupName('airport', runtimeSource, index);
@@ -435,6 +464,7 @@ export class AggregatorService {
                     proxyCount: proxies.length
                 }));
                 const attached = this._attachSourceMeta(proxies, {
+                    sourceKey,
                     groupName: sourceGroupName,
                     sourceType: 'airport',
                     sourceName,
@@ -444,7 +474,17 @@ export class AggregatorService {
                     allProxies.push(prefix ? { ...p, tag: `${prefix} ${p.tag}` } : p);
                 }
             } catch (e) {
+                hasRefreshFailure = true;
                 const sourceUserAgent = this._getAirportUserAgent(source.userAgent, userAgent);
+                const prefix = source.prefix?.trim();
+                const sourceName = this._getSourceDisplayName('airport', source, index);
+                allProxies.push(...this._getCachedProxiesForSource(
+                    previousCachedProxies,
+                    sourceKey,
+                    proxy => proxy?._aggregatorSourceType === 'airport'
+                        && proxy?._aggregatorSourceName === sourceName
+                        && (!prefix || (proxy?._aggregatorSourcePrefix || '') === prefix)
+                ));
                 airportRefreshResults.push(this._buildAirportRefreshResult(source, index, {
                     userAgent: sourceUserAgent,
                     status: 'error',
@@ -456,24 +496,39 @@ export class AggregatorService {
 
         for (const [index, group] of (agg.preferredIpGroups || []).entries()) {
             if (!group.node?.trim() || !group.ips?.trim()) continue;
+            const sourceKey = this._getSourceKey('preferred-ip', index);
+            const sourceName = this._getSourceDisplayName('preferred-ip', group, index);
             try {
                 const proxies = await this._parsePreferredIpGroup(group, userAgent);
+                hasRefreshSuccess = true;
                 const sourceGroupName = this._getSourceGroupName('preferred-ip', group, index);
-                const sourceName = this._getSourceDisplayName('preferred-ip', group, index);
                 allProxies.push(...this._attachSourceMeta(proxies, {
+                    sourceKey,
                     groupName: sourceGroupName,
                     sourceType: 'preferred-ip',
                     sourceName,
                     sourcePrefix: group.prefix?.trim()
                 }));
             } catch (e) {
+                hasRefreshFailure = true;
+                allProxies.push(...this._getCachedProxiesForSource(
+                    previousCachedProxies,
+                    sourceKey,
+                    proxy => proxy?._aggregatorSourceType === 'preferred-ip'
+                        && proxy?._aggregatorSourceName === sourceName
+                        && (proxy?._aggregatorSourcePrefix || '') === (group.prefix?.trim() || '')
+                ));
                 console.error(`[AggregatorService] Failed to parse preferred IP group ${group.name || group.prefix || 'unnamed'}:`, e.message);
             }
         }
 
-        agg.cachedProxies = allProxies;
+        agg.cachedProxies = hasRefreshFailure && allProxies.length === 0 && previousCachedProxies.length > 0
+            ? previousCachedProxies
+            : allProxies;
         agg.airportRefreshResults = airportRefreshResults;
-        agg.lastRefresh = Date.now();
+        if (hasRefreshSuccess || previousCachedProxies.length === 0) {
+            agg.lastRefresh = Date.now();
+        }
         await this.kv.put(`agg:${id}`, JSON.stringify(agg));
 
         return agg;
