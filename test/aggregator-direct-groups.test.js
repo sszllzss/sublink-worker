@@ -453,7 +453,7 @@ describe('AggregatorService direct node groups', () => {
         const previousLastRefresh = firstRefresh.lastRefresh;
 
         service._fetchSourceWithMeta = async () => {
-            throw new Error('network unavailable');
+            throw new Error('HTTP error! status: 403');
         };
 
         const failedRefresh = await service.refresh(agg.id);
@@ -463,12 +463,76 @@ describe('AggregatorService direct node groups', () => {
         expect(failedRefresh.airportRefreshResults).toEqual([
             expect.objectContaining({
                 status: 'error',
-                error: 'network unavailable'
+                error: 'HTTP error! status: 403'
             })
         ]);
 
         const stored = await service.get(agg.id);
         expect(stored.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+    });
+
+    it('keeps the complete previous cache when one airport refresh returns 403', async () => {
+        const service = new AggregatorService(new MemoryKVAdapter());
+        let firstRefresh = true;
+        service._fetchSourceWithMeta = async (url) => {
+            if (!firstRefresh && url.endsWith('/blocked')) {
+                throw new Error('HTTP error! status: 403');
+            }
+            const tag = firstRefresh
+                ? (url.endsWith('/working') ? 'Old Working' : 'Old Blocked')
+                : 'New Working';
+            return {
+                proxies: [{ type: 'trojan', tag, server: 'example.com', server_port: 443, password: 'pass' }],
+                profileName: undefined
+            };
+        };
+
+        const agg = await service.create('user-1', {
+            name: 'atomic airport fallback',
+            airportSources: [
+                { url: 'https://example.com/working', prefix: 'Working' },
+                { url: 'https://example.com/blocked', prefix: 'Blocked' }
+            ]
+        });
+
+        const initial = await service.refresh(agg.id);
+        const initialTags = initial.cachedProxies.map(proxy => proxy.tag);
+        const initialLastRefresh = initial.lastRefresh;
+        firstRefresh = false;
+
+        const failed = await service.refresh(agg.id);
+
+        expect(failed.cachedProxies.map(proxy => proxy.tag)).toEqual(initialTags);
+        expect(failed.cachedProxies.map(proxy => proxy.tag)).not.toContain('Working New Working');
+        expect(failed.lastRefresh).toBe(initialLastRefresh);
+    });
+
+    it('keeps cached proxies when an edited aggregator refresh returns 403', async () => {
+        const service = new AggregatorService(new MemoryKVAdapter());
+        service._fetchSourceWithMeta = async () => ({
+            proxies: [{ type: 'trojan', tag: 'Old Node', server: 'old.example.com', server_port: 443, password: 'pass' }],
+            profileName: undefined
+        });
+
+        const agg = await service.create('user-1', {
+            name: 'edit fallback',
+            airportSources: [{ url: 'https://example.com/old', prefix: 'Airport' }]
+        });
+        await service.refresh(agg.id);
+
+        const updated = await service.update(agg.id, 'user-1', {
+            airportSources: [{ url: 'https://example.com/new', prefix: 'Airport' }]
+        });
+        expect(updated.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+        expect(updated.lastRefresh).toBe(0);
+
+        service._fetchSourceWithMeta = async () => {
+            throw new Error('HTTP error! status: 403');
+        };
+        const failed = await service.refresh(agg.id);
+
+        expect(failed.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
+        expect(failed.lastRefresh).toBe(0);
     });
 
     it('keeps the previous cached proxies when a scheduled refresh fails', async () => {
