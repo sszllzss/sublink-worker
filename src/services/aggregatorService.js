@@ -407,6 +407,7 @@ export class AggregatorService {
         const allProxies = [];
         const airportRefreshResults = [];
         let hasRefreshFailure = false;
+        let hasRefreshSuccess = false;
 
         const directGroups = this._normalizeDirectNodeGroups(agg);
         for (const [index, group] of directGroups.entries()) {
@@ -416,6 +417,7 @@ export class AggregatorService {
             const sourceName = this._getSourceDisplayName('direct', group, index);
             try {
                 const proxies = await this._parseDirectNodes(group.content, userAgent);
+                hasRefreshSuccess = true;
                 const sourceGroupName = this._getSourceGroupName('direct', group, index);
                 const attached = this._attachSourceMeta(proxies, {
                     sourceKey,
@@ -446,6 +448,7 @@ export class AggregatorService {
             try {
                 const sourceUserAgent = this._getAirportUserAgent(source.userAgent, userAgent);
                 const fetched = await this._fetchSourceWithMeta(source.url.trim(), sourceUserAgent);
+                hasRefreshSuccess = true;
                 const runtimeSource = fetched?.profileName ? { ...source, profileName: fetched.profileName } : source;
                 const proxies = fetched?.proxies || [];
                 const sourceGroupName = this._getSourceGroupName('airport', runtimeSource, index);
@@ -497,6 +500,7 @@ export class AggregatorService {
             const sourceName = this._getSourceDisplayName('preferred-ip', group, index);
             try {
                 const proxies = await this._parsePreferredIpGroup(group, userAgent);
+                hasRefreshSuccess = true;
                 const sourceGroupName = this._getSourceGroupName('preferred-ip', group, index);
                 allProxies.push(...this._attachSourceMeta(proxies, {
                     sourceKey,
@@ -518,11 +522,11 @@ export class AggregatorService {
             }
         }
 
-        agg.cachedProxies = hasRefreshFailure && previousCachedProxies.length > 0
+        agg.cachedProxies = hasRefreshFailure && allProxies.length === 0 && previousCachedProxies.length > 0
             ? previousCachedProxies
             : allProxies;
         agg.airportRefreshResults = airportRefreshResults;
-        if (!hasRefreshFailure) {
+        if (hasRefreshSuccess || previousCachedProxies.length === 0) {
             agg.lastRefresh = Date.now();
         }
         await this.kv.put(`agg:${id}`, JSON.stringify(agg));

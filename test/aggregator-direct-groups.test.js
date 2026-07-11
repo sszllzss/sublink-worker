@@ -471,7 +471,7 @@ describe('AggregatorService direct node groups', () => {
         expect(stored.cachedProxies.map(proxy => proxy.tag)).toEqual(['Airport Old Node']);
     });
 
-    it('keeps the complete previous cache when one airport refresh returns 403', async () => {
+    it('updates successful airports and keeps only the failed airport cache on 403', async () => {
         const service = new AggregatorService(new MemoryKVAdapter());
         let firstRefresh = true;
         service._fetchSourceWithMeta = async (url) => {
@@ -502,9 +502,16 @@ describe('AggregatorService direct node groups', () => {
 
         const failed = await service.refresh(agg.id);
 
-        expect(failed.cachedProxies.map(proxy => proxy.tag)).toEqual(initialTags);
-        expect(failed.cachedProxies.map(proxy => proxy.tag)).not.toContain('Working New Working');
-        expect(failed.lastRefresh).toBe(initialLastRefresh);
+        expect(initialTags).toEqual(['Working Old Working', 'Blocked Old Blocked']);
+        expect(failed.cachedProxies.map(proxy => proxy.tag)).toEqual([
+            'Working New Working',
+            'Blocked Old Blocked'
+        ]);
+        expect(failed.lastRefresh).toBeGreaterThanOrEqual(initialLastRefresh);
+        expect(failed.airportRefreshResults).toEqual([
+            expect.objectContaining({ status: 'success', proxyCount: 1 }),
+            expect.objectContaining({ status: 'error', error: 'HTTP error! status: 403' })
+        ]);
     });
 
     it('keeps cached proxies when an edited aggregator refresh returns 403', async () => {
