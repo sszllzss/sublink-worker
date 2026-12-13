@@ -19,6 +19,23 @@ const proxy = { type: 'snell', tag: 'US V6', server: '192.0.2.1', server_port: 1
 const node = { name: 'US V6', type: 'snell', server: proxy.server, port: 11184, psk, version: 6, mode: 'default', reuse: true, tfo: true, udp: true };
 
 describe('Snell V6', () => {
+    it('keeps both same-name variants in the source group using the final output names', async () => {
+        const name = '🧩 VPS-洛杉矶';
+        const input = await Promise.all([throne, rocket].map(async uri => ({
+            ...await ProxyParser.parse(uri), _aggregatorSourceGroupName: name
+        })));
+        for (const Builder of [ClashConfigBuilder, SingboxConfigBuilder, SurgeConfigBuilder]) {
+            const builder = new Builder('', [], []);
+            builder.setPreParsedProxies(input);
+            await builder.build();
+            expect(builder.getAggregatedSourceGroups()).toEqual([{ name, proxies: ['US V6', 'US V6 2'] }]);
+            if (builder instanceof ClashConfigBuilder) {
+                expect(builder.config['proxy-groups'].find(g => g.name === name).proxies).toEqual(['US V6', 'US V6 2']);
+            }
+        }
+        expect(input.map(p => p.tag)).toEqual(['US V6', 'US V6']);
+    });
+
     it('reads both URI variants and preserves credentials across encodings', async () => {
         expect(await ProxyParser.parse(throne)).toEqual(proxy);
         expect(await ProxyParser.parse(rocket)).toEqual({ ...proxy, tcp_fast_open: true, udp: true });

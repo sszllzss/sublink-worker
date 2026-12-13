@@ -160,7 +160,7 @@ export class SurgeConfigBuilder extends BaseConfigBuilder {
     addProxyToConfig(proxy, sourceProxy = null) {
         this.config.proxies = this.config.proxies || [];
         const preserveDuplicateProxy = this.shouldPreserveDuplicateProxy(sourceProxy);
-        addProxyWithDedup(this.config.proxies, proxy, {
+        return addProxyWithDedup(this.config.proxies, proxy, {
             getName: (item) => this.getProxyName(item),
             setName: (value, name) => {
                 const equalsPos = typeof value === 'string' ? value.indexOf('=') : -1;

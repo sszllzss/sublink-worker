@@ -17,6 +17,7 @@ export class BaseConfigBuilder {
         this.providerUrls = [];  // URLs to use as providers (auto-sync)
         this.subscriptionUserinfo = undefined;
         this.sourceGroupNames = [];
+        this.sourceGroupMembers = new Map();
     }
 
     setPreParsedProxies(proxies) {
@@ -288,28 +289,9 @@ export class BaseConfigBuilder {
     }
 
     getAggregatedSourceGroups() {
-        if (!Array.isArray(this._preParsedProxies) || this._preParsedProxies.length === 0) {
-            return [];
-        }
-
-        const grouped = new Map();
-        this._preParsedProxies.forEach(proxy => {
-            const groupName = typeof proxy?._aggregatorSourceGroupName === 'string'
-                ? proxy._aggregatorSourceGroupName.trim()
-                : '';
-            const proxyName = proxy?.tag;
-            if (!groupName || !proxyName) {
-                return;
-            }
-            if (!grouped.has(groupName)) {
-                grouped.set(groupName, []);
-            }
-            grouped.get(groupName).push(proxyName);
-        });
-
-        return Array.from(grouped.entries()).map(([name, proxies]) => ({
+        return Array.from(this.sourceGroupMembers, ([name, proxies]) => ({
             name,
-            proxies: [...new Set(proxies)]
+            proxies: [...proxies]
         }));
     }
 
@@ -371,7 +353,13 @@ export class BaseConfigBuilder {
             if (item?.tag) {
                 const convertedProxy = this.convertProxy(item);
                 if (convertedProxy) {
-                    this.addProxyToConfig(convertedProxy, item);
+                    // 来源组必须引用去重后的实际名称，不能使用重名节点的原始 tag。
+                    const proxyName = this.addProxyToConfig(convertedProxy, item);
+                    const groupName = this._preParsedProxies && item._aggregatorSourceGroupName?.trim?.();
+                    if (groupName && proxyName) {
+                        if (!this.sourceGroupMembers.has(groupName)) this.sourceGroupMembers.set(groupName, new Set());
+                        this.sourceGroupMembers.get(groupName).add(proxyName);
+                    }
                 }
             }
         });

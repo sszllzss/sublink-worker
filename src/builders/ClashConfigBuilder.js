@@ -370,7 +370,7 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
     addProxyToConfig(proxy, sourceProxy = null) {
         this.config.proxies = this.config.proxies || [];
         const preserveDuplicateProxy = this.shouldPreserveDuplicateProxy(sourceProxy);
-        addProxyWithDedup(this.config.proxies, proxy, {
+        return addProxyWithDedup(this.config.proxies, proxy, {
             getName: (item) => item?.name,
             setName: (item, name) => {
                 if (item) item.name = name;

@@ -148,7 +148,7 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
     addProxyToConfig(proxy, sourceProxy = null) {
         this.config.outbounds = this.config.outbounds || [];
         const preserveDuplicateProxy = this.shouldPreserveDuplicateProxy(sourceProxy);
-        addProxyWithDedup(this.config.outbounds, proxy, {
+        return addProxyWithDedup(this.config.outbounds, proxy, {
             getName: (item) => item?.tag,
             setName: (item, name) => {
                 if (item) item.tag = name;

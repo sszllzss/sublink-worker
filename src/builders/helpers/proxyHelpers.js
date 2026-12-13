@@ -29,10 +29,8 @@ export function addProxyWithDedup(collection, proxy, { getName = defaultGetName,
         return targetName && name.includes(targetName);
     });
 
-    const hasIdentical = collection.some(item => isSame(item, candidate));
-    if (hasIdentical) {
-        return;
-    }
+    const identical = collection.find(item => isSame(item, candidate));
+    if (identical !== undefined) return getName(identical);
 
     if (similarProxies.length > 0 && typeof setName === 'function' && targetName) {
         const updated = setName(candidate, `${targetName} ${similarProxies.length + 1}`);
@@ -42,4 +40,5 @@ export function addProxyWithDedup(collection, proxy, { getName = defaultGetName,
     }
 
     collection.push(candidate);
+    return getName(candidate);
 }

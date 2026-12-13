@@ -1,6 +1,6 @@
 {
   "name": "sublink-worker",
-  "version": "102.4.10",
+  "version": "102.4.11",
   "private": true,
   "type": "module",
   "scripts": {
