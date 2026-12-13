@@ -608,7 +608,7 @@ rules:
             status: 200,
             headers: {
                 'content-type': 'text/yaml; charset=utf-8',
-                'content-disposition': "attachment;filename*=UTF-8''蓝莓桥"
+                'content-disposition': `attachment;filename*=UTF-8''${encodeURIComponent('蓝莓桥')}`
             }
         });
 

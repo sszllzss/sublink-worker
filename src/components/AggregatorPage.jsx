@@ -51,6 +51,9 @@ export const AggregatorPage = ({ t }) => {
     addDirectNodeGroup: t('addDirectNodeGroup'),
     airportSources: t('airportSources'),
     airportSourcesDesc: t('airportSourcesDesc'),
+    subscriptionSourceType: tr('subscriptionSourceType', 'Source type'),
+    subscriptionSourceStandard: tr('subscriptionSourceStandard', 'Subscription'),
+    subStoreSourceHint: tr('subStoreSourceHint', 'Paste a Sub-Store subscription or collection share URL. Failed or unsupported responses retain the previous cache.'),
     addAirportSource: t('addAirportSource'),
     airportUrl: t('airportUrl'),
     airportUrlPlaceholder: t('airportUrlPlaceholder'),
@@ -562,6 +565,15 @@ export const AggregatorPage = ({ t }) => {
 	                      </div>
 	                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div class="sm:col-span-3">
+                        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1" x-text="AGG_I18N.subscriptionSourceType"></label>
+                        <select x-model="src.type"
+                          class="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent">
+                          <option value="subscription" x-text="AGG_I18N.subscriptionSourceStandard"></option>
+                          <option value="sub-store">Sub-Store</option>
+                        </select>
+                        <p x-show="src.type === 'sub-store'" class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-text="AGG_I18N.subStoreSourceHint"></p>
+                      </div>
                       <div class="sm:col-span-2">
 	                        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t('airportUrl')}</label>
 	                        <input type="url" x-model="src.url" placeholder={t('airportUrlPlaceholder')}

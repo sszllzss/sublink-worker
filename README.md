@@ -48,8 +48,14 @@
 
 ## ✨ Features
 
+### Sub-Store Integration
+
+Aggregator sources now support Sub-Store subscription and collection share URLs. Select **Sub-Store** as the source type in `/agg` to combine processed nodes with existing rules, templates, manual groups and preferred IPs. See the [integration and Docker deployment guide](docs/sub-store-integration.md).
+
 ### Supported Protocols
-ShadowSocks • VMess • VLESS • Hysteria2 • Trojan • TUIC
+ShadowSocks • VMess • VLESS • Hysteria2 • Trojan • TUIC • Snell V6
+
+Snell V6 accepts Throne and Shadowrocket share links. Export to [Mihomo](https://wiki.metacubex.one/config/proxies/snell/), [Surge](https://manual.nssurge.com/policies/snell.html) or [sing-box 1.14+](https://github.com/SagerNet/sing-box/blob/v1.14.0/docs/configuration/outbound/snell.md). For URI subscriptions, see the [Snell V6 and Sub-Store examples](docs/sub-store-integration.md#snell-v6).
 
 ### Client Support
 Sing-Box • Clash • Xray/V2Ray • Surge

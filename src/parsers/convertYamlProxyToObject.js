@@ -1,3 +1,5 @@
+import { normalizeSnell } from './protocols/snellParser.js';
+
 export function convertYamlProxyToObject(p) {
     if (!p || typeof p !== 'object' || !p.type) return null;
     const type = String(p.type).toLowerCase();
@@ -15,6 +17,8 @@ export function convertYamlProxyToObject(p) {
         return fallback;
     };
     switch (type) {
+        case 'snell':
+            return normalizeSnell({ ...p, name });
         case 'ss':
         case 'shadowsocks':
             return {

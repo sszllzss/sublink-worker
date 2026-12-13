@@ -3,6 +3,7 @@ import { deepCopy } from '../../utils.js';
 import { convertYamlProxyToObject } from '../convertYamlProxyToObject.js';
 import { convertSurgeProxyToObject } from '../convertSurgeProxyToObject.js';
 import { convertSurgeIniToJson } from '../../utils/surgeConfigParser.js';
+import { normalizeSnell } from '../protocols/snellParser.js';
 
 /**
  * Non-proxy outbound types in Sing-Box that should be filtered out from proxies list
@@ -27,7 +28,13 @@ export function parseSingboxJson(content) {
                 o && typeof o === 'object' &&
                 o.server && o.type &&
                 !SINGBOX_NON_PROXY_TYPES.has(o.type)
-            );
+            ).map(proxy => {
+                if (proxy.type !== 'snell' || ![6, '6'].includes(proxy.version)) return proxy;
+                const snell = normalizeSnell({
+                    ...proxy, name: proxy.tag, port: proxy.server_port, tfo: proxy.tcp_fast_open
+                });
+                return snell && { ...proxy, ...snell };
+            }).filter(Boolean);
             if (proxies.length > 0) {
                 const configOverrides = deepCopy(parsed);
                 delete configOverrides.outbounds;

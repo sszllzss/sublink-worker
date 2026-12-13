@@ -1,5 +1,6 @@
 import yaml from 'js-yaml';
 import { CLASH_CONFIG, generateRules, generateClashRuleSets, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES } from '../config/index.js';
+import { toClashSnell } from '../parsers/protocols/snellParser.js';
 import { BaseConfigBuilder } from './BaseConfigBuilder.js';
 import { deepCopy, groupProxiesByCountry } from '../utils.js';
 import { addProxyWithDedup } from './helpers/proxyHelpers.js';
@@ -145,6 +146,19 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
 
     convertProxy(proxy) {
         switch (proxy.type) {
+            case 'snell':
+                return toClashSnell(proxy);
+            case 'socks':
+            case 'socks5':
+                return {
+                    name: proxy.tag,
+                    type: 'socks5',
+                    server: proxy.server,
+                    port: proxy.server_port,
+                    ...(proxy.username ? { username: proxy.username } : {}),
+                    ...(proxy.password ? { password: proxy.password } : {}),
+                    udp: getClashUdpValue(proxy)
+                };
             case 'shadowsocks':
                 return {
                     name: proxy.tag,
@@ -167,6 +181,10 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
                     alterId: proxy.alter_id ?? 0,
                     cipher: proxy.security,
                     tls: proxy.tls?.enabled || false,
+                    ...(proxy.tls?.utls?.fingerprint ? { 'client-fingerprint': proxy.tls.utls.fingerprint } : {}),
+                    ...(proxy.alpn ? { alpn: proxy.alpn } : {}),
+                    ...(proxy.packet_encoding ? { 'packet-encoding': proxy.packet_encoding } : {}),
+                    ...(proxy.tcp_fast_open !== undefined ? { tfo: proxy.tcp_fast_open } : {}),
                     ...(proxy.tls?.server_name ? { servername: proxy.tls.server_name } : {}),
                     'skip-cert-verify': !!proxy.tls?.insecure,
                     network: proxy.transport?.type || proxy.network || 'tcp',

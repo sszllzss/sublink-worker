@@ -49,6 +49,29 @@ export class SurgeConfigBuilder extends BaseConfigBuilder {
     convertProxy(proxy) {
         let surgeProxy;
         switch (proxy.type) {
+            case 'snell': {
+                // 不能把包含分隔符的密钥或换行符拼进 Surge 策略。
+                if (proxy.version !== 6 || !proxy.psk || /[,\r\n"]/.test(proxy.psk) ||
+                    /[=,\r\n]/.test(proxy.tag) || /[,\r\n]/.test(proxy.server)) return null;
+                const parts = [
+                    `${proxy.tag} = snell`, proxy.server, proxy.server_port,
+                    `psk=${proxy.psk}`, 'version=6', `mode=${proxy.mode || 'default'}`
+                ];
+                if (proxy.reuse !== undefined) parts.push(`reuse=${proxy.reuse}`);
+                if (proxy.tcp_fast_open !== undefined) parts.push(`tfo=${proxy.tcp_fast_open}`);
+                // Surge 的 Snell V6 自动支持 UDP，无需 udp-relay 参数。
+                return parts.join(', ');
+            }
+            case 'socks':
+            case 'socks5':
+                surgeProxy = `${proxy.tag} = socks5, ${proxy.server}, ${proxy.server_port}`;
+                if (proxy.username) {
+                    surgeProxy += `, username=${proxy.username}`;
+                }
+                if (proxy.password) {
+                    surgeProxy += `, password=${proxy.password}`;
+                }
+                break;
             case 'shadowsocks':
                 surgeProxy = `${proxy.tag} = ss, ${proxy.server}, ${proxy.server_port}, encrypt-method=${proxy.method}, password=${proxy.password}`;
                 break;

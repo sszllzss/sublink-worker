@@ -1,6 +1,6 @@
 {
   "name": "sublink-worker",
-  "version": "102.4.8",
+  "version": "102.4.10",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,8 @@
     "dev": "wrangler dev",
     "start": "wrangler dev",
     "test": "vitest",
+    "test:node": "vitest run --config vitest.node.config.js",
+    "test:sub-store": "node scripts/verify-sub-store.mjs",
     "setup-kv": "node scripts/setup-kv.cjs",
     "build:node": "esbuild src/platforms/node-server.js --bundle --platform=node --target=node18 --format=cjs --outfile=dist/node-server.cjs",
     "dev:node": "npm run build:node && node dist/node-server.cjs"

@@ -167,6 +167,14 @@ function serializeShadowsocks(proxy) {
     return buildUrl('ss', auth, proxy?.server, proxy?.server_port, params, proxy?.tag);
 }
 
+function serializeSocks(proxy) {
+    let auth = '';
+    if (proxy?.username || proxy?.password) {
+        auth = encodeBase64(`${proxy?.username || ''}:${proxy?.password || ''}`);
+    }
+    return buildUrl('socks', auth, proxy?.server, proxy?.server_port, new URLSearchParams(), proxy?.tag);
+}
+
 function serializeHysteria2(proxy) {
     const params = new URLSearchParams();
     addParam(params, 'security', proxy?.tls?.enabled ? 'tls' : undefined);
@@ -218,9 +226,31 @@ function serializeAnytls(proxy) {
     return buildUrl('anytls', encodeURIComponent(proxy?.password || ''), proxy?.server, proxy?.server_port, params, proxy?.tag);
 }
 
-export function serializeProxyToShareUri(proxy) {
+export function serializeSnell(proxy, format = 'throne') {
+    if (proxy.version !== 6 || !proxy.psk) return '';
+    const shadowrocket = format === 'shadowrocket';
+    const params = new URLSearchParams();
+    addParam(params, 'version', 6);
+    if (shadowrocket) addBoolParams(params, 'reuse', proxy.reuse);
+    else addParam(params, 'reuse', proxy.reuse);
+    addParam(params, 'mode', proxy.mode || 'default');
+    addBoolParams(params, 'tfo', proxy.tcp_fast_open);
+    addBoolParams(params, 'udp', proxy.udp ?? (proxy.network === 'tcp' ? false : undefined));
+    if (shadowrocket) {
+        const payload = `chacha20-ietf-poly1305:${proxy.psk}@${formatHost(proxy.server)}:${proxy.server_port}`;
+        return `snell://${encodeBase64(payload)}?${params}#${encodeURIComponent(proxy.tag || 'Snell V6')}`;
+    }
+    return buildUrl('snell', encodeURIComponent(proxy.psk), proxy.server, proxy.server_port, params, proxy.tag);
+}
+
+export function serializeProxyToShareUri(proxy, snellFormat) {
     if (!proxy?.type || !proxy?.server || !proxy?.server_port) return '';
     switch (String(proxy.type).toLowerCase()) {
+        case 'snell':
+            return serializeSnell(proxy, snellFormat);
+        case 'socks':
+        case 'socks5':
+            return serializeSocks(proxy);
         case 'shadowsocks':
             return serializeShadowsocks(proxy);
         case 'vmess':

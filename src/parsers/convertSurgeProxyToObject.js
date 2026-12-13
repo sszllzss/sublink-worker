@@ -1,3 +1,5 @@
+import { normalizeSnell } from './protocols/snellParser.js';
+
 /**
  * Parse Surge proxy line format and convert to internal (Sing-Box) format
  * 
@@ -101,6 +103,11 @@ export function convertSurgeProxyToObject(line) {
     };
 
     switch (type) {
+        case 'snell':
+            return normalizeSnell({
+                ...params, name: tag, server, port: parts[2],
+                psk: params.psk?.replace(/^"(.*)"$/, '$1')
+            });
         case 'ss':
         case 'shadowsocks':
             return {

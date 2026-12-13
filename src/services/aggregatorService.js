@@ -1,6 +1,7 @@
 import { ProxyParser } from '../parsers/index.js';
 import { serializeProxyToShareUri } from '../parsers/shareLinkSerializer.js';
 import { InvalidPayloadError } from './errors.js';
+import { fetchSubStoreSource, getSubStoreRequest } from './subStoreService.js';
 
 function resolveProxyPort(proxy) {
     return Number(proxy?.server_port ?? proxy?.port ?? 0) || 0;
@@ -49,12 +50,19 @@ export class AggregatorService {
     }
 
     _normalizeAirportSources(sources = []) {
-        return (Array.isArray(sources) ? sources : []).map(source => ({
-            url: source?.url || '',
-            prefix: source?.prefix || '',
-            name: source?.name || '',
-            userAgent: source?.userAgent || ''
-        }));
+        return (Array.isArray(sources) ? sources : []).map(source => {
+            if (source?.type && !['subscription', 'sub-store'].includes(source.type)) {
+                throw new InvalidPayloadError('Unknown subscription source type');
+            }
+            if (source?.type === 'sub-store' && source.url?.trim()) getSubStoreRequest(source.url.trim());
+            return {
+                url: source?.url || '',
+                prefix: source?.prefix || '',
+                name: source?.name || '',
+                userAgent: source?.userAgent || '',
+                ...(source?.type === 'sub-store' ? { type: 'sub-store' } : {})
+            };
+        });
     }
 
     _normalizeAirportRefreshResults(results = []) {
@@ -100,6 +108,10 @@ export class AggregatorService {
         const profileName = source?.profileName?.trim();
         if (profileName) {
             return profileName;
+        }
+
+        if (source?.type === 'sub-store') {
+            try { return getSubStoreRequest(source.url).name; } catch (_) {}
         }
 
         try {
@@ -447,7 +459,7 @@ export class AggregatorService {
             const sourceKey = this._getSourceKey('airport', index);
             try {
                 const sourceUserAgent = this._getAirportUserAgent(source.userAgent, userAgent);
-                const fetched = await this._fetchSourceWithMeta(source.url.trim(), sourceUserAgent);
+                const fetched = await this._fetchAirportSourceWithMeta(source, sourceUserAgent);
                 hasRefreshSuccess = true;
                 const runtimeSource = fetched?.profileName ? { ...source, profileName: fetched.profileName } : source;
                 const proxies = fetched?.proxies || [];
@@ -490,7 +502,8 @@ export class AggregatorService {
                     status: 'error',
                     error: e?.message || 'Unknown error'
                 }));
-                console.error(`[AggregatorService] Failed to fetch ${source.url}:`, e.message);
+                const sourceLabel = source.type === 'sub-store' ? `Sub-Store source #${index + 1}` : source.url;
+                console.error(`[AggregatorService] Failed to fetch ${sourceLabel}:`, e.message);
             }
         }
 
@@ -535,13 +548,14 @@ export class AggregatorService {
     }
 
     async resolveAirportSourceMeta(source, userAgent = 'curl/7.74.0') {
+        source = this._normalizeAirportSources([source])[0];
         const url = source?.url?.trim();
         if (!url) {
             throw new InvalidPayloadError('机场订阅地址不能为空');
         }
 
         const sourceUserAgent = this._getAirportUserAgent(source?.userAgent, userAgent);
-        const fetched = await this._fetchSourceWithMeta(url, sourceUserAgent);
+        const fetched = await this._fetchAirportSourceWithMeta(source, sourceUserAgent);
         const runtimeSource = fetched?.profileName ? { ...source, profileName: fetched.profileName } : source;
         const prefix = this._getAirportNodePrefix(runtimeSource, 0);
         const displayName = this._getSourceDisplayName('airport', runtimeSource, 0);
@@ -647,6 +661,11 @@ export class AggregatorService {
     async _fetchSource(url, userAgent) {
         const result = await this._fetchSourceWithMeta(url, userAgent);
         return result.proxies;
+    }
+
+    async _fetchAirportSourceWithMeta(source, userAgent) {
+        if (source.type === 'sub-store') return fetchSubStoreSource(source.url.trim(), userAgent);
+        return this._fetchSourceWithMeta(source.url.trim(), userAgent);
     }
 
     async _fetchSourceWithMeta(url, userAgent) {

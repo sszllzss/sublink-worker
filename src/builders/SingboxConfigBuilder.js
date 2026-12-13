@@ -7,7 +7,7 @@ import { buildSelectorMembers as buildSelectorMemberList, buildNodeSelectMembers
 import { normalizeGroupName } from './helpers/groupNameUtils.js';
 
 export class SingboxConfigBuilder extends BaseConfigBuilder {
-    constructor(inputString, selectedRules, customRules, baseConfig, lang, userAgent, groupByCountry = false, enableClashUI = false, externalController, externalUiDownloadUrl, singboxVersion = '1.12', includeAutoSelect = true) {
+    constructor(inputString, selectedRules, customRules, baseConfig, lang, userAgent, groupByCountry = false, enableClashUI = false, externalController, externalUiDownloadUrl, singboxVersion = 'latest', includeAutoSelect = true) {
         const resolvedBaseConfig = baseConfig ?? SING_BOX_CONFIG;
         super(inputString, resolvedBaseConfig, lang, userAgent, groupByCountry, includeAutoSelect);
 
@@ -18,7 +18,7 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
         this.enableClashUI = enableClashUI;
         this.externalController = externalController;
         this.externalUiDownloadUrl = externalUiDownloadUrl;
-        this.singboxVersion = singboxVersion;  // '1.11' or '1.12'
+        this.singboxVersion = singboxVersion;
 
         if (this.config?.dns?.servers?.length > 0) {
             this.config.dns.servers[0].detour = this.t('outboundNames.Node Select');
@@ -92,6 +92,18 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
     convertProxy(proxy) {
         // Create a shallow copy to avoid mutating the original
         const sanitized = { ...proxy };
+
+        if (sanitized.type === 'snell') {
+            if (['1.11', '1.12', '1.13'].includes(this.singboxVersion)) return null;
+            if (sanitized.udp === false) sanitized.network = 'tcp';
+            for (const key of Object.keys(sanitized)) {
+                if (key.startsWith('_')) delete sanitized[key];
+            }
+        }
+
+        if (sanitized.type === 'socks5') {
+            sanitized.type = 'socks';
+        }
 
         // Remove Clash-specific fields that are not valid in sing-box outbound configuration
         // In sing-box, UDP is controlled by 'network' field (defaults to both tcp and udp)

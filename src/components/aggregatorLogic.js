@@ -20,6 +20,7 @@ export function aggregatorLogicFn() {
       return [emptyDirectNodeGroup()];
     };
     const normalizeAirportSource = (source = {}) => ({
+      type: source.type || 'subscription',
       url: source.url || '',
       prefix: source.prefix || '',
       name: source.name || '',

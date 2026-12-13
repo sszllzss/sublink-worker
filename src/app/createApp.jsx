@@ -19,11 +19,18 @@ import { AuthService } from '../services/authService.js';
 import { AggregatorService } from '../services/aggregatorService.js';
 import { ServiceError, MissingDependencyError } from '../services/errors.js';
 import { serializeProxyToShareUri } from '../parsers/shareLinkSerializer.js';
+import { parseSnell } from '../parsers/protocols/snellParser.js';
 import { normalizeRuntime } from '../runtime/runtimeConfig.js';
 import { PREDEFINED_RULE_SETS, SING_BOX_CONFIG, SING_BOX_CONFIG_V1_11, generateSubconverterConfig } from '../config/index.js';
 import { AggregatorScheduler } from '../services/aggregatorScheduler.js';
 
 const DEFAULT_USER_AGENT = 'curl/7.74.0';
+
+function getSnellFormat(req) {
+    const format = req.query('snell_format')?.toLowerCase();
+    if (['throne', 'shadowrocket'].includes(format)) return format;
+    return getRequestHeader(req, 'User-Agent')?.match(/shadowrocket|throne/i)?.[0].toLowerCase();
+}
 
 export function createApp(bindings = {}) {
     const runtime = normalizeRuntime(bindings);
@@ -315,7 +322,12 @@ export function createApp(bindings = {}) {
             }
         }
 
-        const finalString = finalProxyList.join('\n');
+        const snellFormat = getSnellFormat(c.req);
+        const finalString = finalProxyList.map(line => {
+            if (!snellFormat || !line.startsWith('snell://')) return line;
+            const proxy = parseSnell(line);
+            return proxy ? serializeProxyToShareUri(proxy, snellFormat) : line;
+        }).join('\n');
         if (!finalString) {
             return c.text('Missing config parameter', 400);
         }
@@ -606,7 +618,11 @@ export function createApp(bindings = {}) {
             }
 
             if (format === 'xray') {
+                const snellFormat = getSnellFormat(c.req);
                 const uriLines = proxies.map(p => {
+                    if (p.type === 'snell' && p.version === 6 && (snellFormat || !p._rawUri)) {
+                        return serializeProxyToShareUri(p, snellFormat);
+                    }
                     // Re-serialize proxy objects to URI strings for xray output
                     return p._rawUri || serializeProxyToShareUri(p) || null;
                 }).filter(Boolean);
@@ -706,10 +722,10 @@ function resolveSingboxConfigVersion(requestedVersion, userAgent) {
     const normalizedRequested = typeof requestedVersion === 'string' ? requestedVersion.trim().toLowerCase() : '';
     if (normalizedRequested && normalizedRequested !== 'auto') {
         if (normalizedRequested === 'legacy') return '1.11';
-        if (normalizedRequested === 'latest') return '1.12';
+        if (normalizedRequested === 'latest') return 'latest';
         const parsed = parseSemverLike(normalizedRequested);
         if (parsed) {
-            return isSingboxLegacyConfig(parsed) ? '1.11' : '1.12';
+            return isSingboxLegacyConfig(parsed) ? '1.11' : `${parsed.major}.${parsed.minor}`;
         }
     }
 
@@ -718,11 +734,11 @@ function resolveSingboxConfigVersion(requestedVersion, userAgent) {
         const versionString = uaMatch?.[1];
         const parsed = versionString ? parseSemverLike(versionString) : null;
         if (parsed) {
-            return isSingboxLegacyConfig(parsed) ? '1.11' : '1.12';
+            return isSingboxLegacyConfig(parsed) ? '1.11' : `${parsed.major}.${parsed.minor}`;
         }
     }
 
-    return '1.12';
+    return 'latest';
 }
 
 function getRequestHeader(request, name) {

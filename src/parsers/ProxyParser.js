@@ -5,10 +5,15 @@ import { parseHysteria2 } from './protocols/hysteria2Parser.js';
 import { parseTrojan } from './protocols/trojanParser.js';
 import { parseTuic } from './protocols/tuicParser.js';
 import { parseAnytls } from './protocols/anytlsParser.js';
+import { parseSocks } from './protocols/socksParser.js';
+import { parseSnell } from './protocols/snellParser.js';
 import { fetchSubscription } from './subscription/httpSubscriptionFetcher.js';
 
 const protocolParsers = {
     ss: parseShadowsocks,
+    socks: parseSocks,
+    socks5: parseSocks,
+    snell: parseSnell,
     vmess: parseVmess,
     vless: parseVless,
     hysteria: parseHysteria2,
