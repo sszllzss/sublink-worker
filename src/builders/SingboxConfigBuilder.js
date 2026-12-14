@@ -109,6 +109,7 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
         // In sing-box, UDP is controlled by 'network' field (defaults to both tcp and udp)
         // The 'udp: true/false' field is a Clash/Clash Meta specific setting
         delete sanitized.udp;
+        delete sanitized._realityMlkem;
 
         // Remove 'alpn' from root level - it should only exist inside 'tls' object for sing-box
         // For protocols like vless/vmess, alpn belongs inside the tls configuration

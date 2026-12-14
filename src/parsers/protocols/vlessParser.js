@@ -1,11 +1,18 @@
 import { parseServerInfo, parseUrlParams, createTlsConfig, createTransportConfig, parseArray, parseBool } from '../../utils.js';
 
+// Mihomo 的 Reality 密钥交换和 VLESS encryption 是两个独立选项，显式设置优先。
+export function getVlessRealityMlkem(proxy) {
+    if (!proxy.tls?.reality?.public_key) return undefined;
+    return proxy._realityMlkem ?? (/^mlkem768x25519plus\./i.test(proxy.security) ? true : undefined);
+}
+
 export function parseVless(url) {
     const { addressPart, params, name } = parseUrlParams(url);
     const [uuid, serverInfo] = addressPart.split('@');
     const { host, port } = parseServerInfo(serverInfo);
 
     const tls = createTlsConfig(params);
+    const mlkem = parseBool(params['support-x25519mlkem768']);
     if (tls.reality) {
         tls.utls = {
             enabled: true,
@@ -32,6 +39,7 @@ export function parseVless(url) {
         server_port: port,
         uuid: decodeURIComponent(uuid),
         security: params.encryption ?? 'none',
+        ...(tls.reality && mlkem !== undefined ? { _realityMlkem: mlkem } : {}),
         tcp_fast_open: false,
         tls,
         transport,

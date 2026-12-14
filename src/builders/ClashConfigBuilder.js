@@ -1,5 +1,6 @@
 import yaml from 'js-yaml';
 import { CLASH_CONFIG, generateRules, generateClashRuleSets, getOutbounds, PREDEFINED_RULE_SETS, DIRECT_DEFAULT_RULES } from '../config/index.js';
+import { getVlessRealityMlkem } from '../parsers/protocols/vlessParser.js';
 import { toClashSnell } from '../parsers/protocols/snellParser.js';
 import { BaseConfigBuilder } from './BaseConfigBuilder.js';
 import { deepCopy, groupProxiesByCountry } from '../utils.js';
@@ -221,6 +222,7 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
                 };
             case 'vless':
                 {
+                const mlkem = getVlessRealityMlkem(proxy);
                 const isXhttp = proxy.transport?.type === 'xhttp';
                 const fallbackServerName = proxy.tls?.server_name || (isXhttp && proxy.tls?.enabled ? proxy.server : undefined);
                 const fallbackXhttpHost = proxy.transport?.host || (isXhttp ? fallbackServerName || proxy.server : undefined);
@@ -266,6 +268,7 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
                     } : undefined,
                     'reality-opts': proxy.tls?.reality?.enabled ? {
                         'public-key': proxy.tls.reality.public_key,
+                        ...(mlkem !== undefined ? { 'support-x25519mlkem768': mlkem } : {}),
                         'short-id': proxy.tls.reality.short_id,
                     } : undefined,
                     'grpc-opts': proxy.transport?.type === 'grpc' ? {

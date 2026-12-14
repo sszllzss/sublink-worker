@@ -1,3 +1,4 @@
+import { getVlessRealityMlkem } from './protocols/vlessParser.js';
 import { encodeBase64 } from '../utils.js';
 
 function formatHost(host) {
@@ -89,6 +90,7 @@ function serializeVlessLike(proxy, scheme) {
         addParam(params, 'security', 'reality');
         addParam(params, 'pbk', tls.reality.public_key);
         addParam(params, 'sid', tls.reality.short_id);
+        if (scheme === 'vless') addParam(params, 'support-x25519mlkem768', getVlessRealityMlkem(proxy));
     } else if (tls.enabled) {
         addParam(params, 'security', 'tls');
     } else if (scheme === 'vless') {

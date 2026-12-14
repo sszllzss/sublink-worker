@@ -123,6 +123,7 @@ export function convertYamlProxyToObject(p) {
             };
         }
         case 'vless': {
+            const mlkem = parseBool(p['reality-opts']?.['support-x25519mlkem768']);
             const tlsEnabled = !!p.tls;
             const reality = p['reality-opts'];
             const tls = tlsEnabled
@@ -206,6 +207,8 @@ export function convertYamlProxyToObject(p) {
             return {
                 tag: name,
                 type: 'vless',
+                ...(p.encryption ? { security: p.encryption } : {}),
+                ...(mlkem !== undefined ? { _realityMlkem: mlkem } : {}),
                 server: p.server,
                 server_port: parseInt(p.port),
                 uuid: p.uuid,
